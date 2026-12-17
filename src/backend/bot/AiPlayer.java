@@ -52,6 +52,17 @@ public class AiPlayer {
         historyCount = 0;
     }
 
+    // Создаёт отдельный экземпляр для фонового поиска, сохраняя историю повторений.
+    // Таблица позиций и рабочие списки ходов у копии свои.
+    public AiPlayer copyForSearch() {
+        AiPlayer copy = new AiPlayer();
+        copy.useAlphaBeta = useAlphaBeta;
+        copy.useTable = useTable;
+        copy.historyCount = historyCount;
+        System.arraycopy(history, 0, copy.history, 0, historyCount);
+        return copy;
+    }
+
     // Считает, сколько раз позиция с хэшем hash уже встречалась в партии.
     private int timesSeen(long hash) {
         int times = 0;
