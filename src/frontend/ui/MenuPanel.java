@@ -65,6 +65,13 @@ public class MenuPanel extends JPanel {
         // Пользователь переключил полноэкранный режим (значение уже записано в Settings).
         default void onToggleFullscreen() {
         }
+
+        default boolean hasSavedGame() {
+            return false;
+        }
+
+        default void onLoadSavedGame() {
+        }
     }
 
     private static final String PAGE_MAIN = "main";
@@ -134,6 +141,7 @@ public class MenuPanel extends JPanel {
     // Кнопки, на которые ставим фокус при показе страницы.
     private MenuStyle.Button mainFirstButton;
     private MenuStyle.Button playFirstButton;
+    private MenuStyle.Button continueButton;
     private MenuStyle.Button computerStartButton;
     private MenuStyle.Button rulesBackButton;
     private JScrollBar rulesScrollBar;
@@ -283,7 +291,14 @@ public class MenuPanel extends JPanel {
 
     // Вызывается окном, когда меню снова показывается: открываем главную страницу.
     public void reset() {
+        refreshSavedGameButton();
         showPage(PAGE_MAIN);
+    }
+
+    public void refreshSavedGameButton() {
+        if (continueButton != null) {
+            continueButton.setEnabled(listener.hasSavedGame());
+        }
     }
 
     // ---------- Главная страница ----------
@@ -464,6 +479,8 @@ public class MenuPanel extends JPanel {
         playFirstButton = bigButton("Против компьютера", () -> showPage(PAGE_COMPUTER));
         MenuStyle.Button human = bigButton("Против человека", () -> showPage(PAGE_TWO));
         MenuStyle.Button puzzles = bigButton("Задачи", () -> showPage(PAGE_PUZZLES));
+        continueButton = bigButton("Продолжить сохранённую игру", listener::onLoadSavedGame);
+        continueButton.setEnabled(listener.hasSavedGame());
         MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_MAIN));
 
         String[] hints = {
@@ -478,7 +495,11 @@ public class MenuPanel extends JPanel {
             page.add(Box.createVerticalStrut(18));
             installKeys(modes[i]);
         }
-        page.add(Box.createVerticalStrut(6));
+        page.add(Box.createVerticalStrut(8));
+        page.add(continueButton);
+        page.add(hint("Продолжить последнюю сохранённую партию"));
+        page.add(Box.createVerticalStrut(14));
+        installKeys(continueButton);
         page.add(back);
         installKeys(back);
         page.add(Box.createVerticalGlue());
