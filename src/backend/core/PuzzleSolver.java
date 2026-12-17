@@ -83,7 +83,7 @@ public class PuzzleSolver {
     // Лиса ходит, нужно съесть goal гусей за n своих ходов (уже съедено got).
     private boolean capture(GameState s, int n, int goal, int got, int depth) {
         nodes++;
-        if (over() || depth > 58) {
+        if (Thread.currentThread().isInterrupted() || over() || depth > 58) {
             return false;
         }
         long key = (s.getHash() * 31 + n * 2 + 1) * 7 + got * 1000003L + goal;
