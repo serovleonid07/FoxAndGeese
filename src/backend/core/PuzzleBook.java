@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Сборник задач. Все позиции проверены программой перебора: у каждой задачи есть решение,
 // которое работает при любой защите соперника, и оно не находится за меньшее число ходов.
 // Позиции записаны строками: '.' пусто, 'G' гусь, 'F' лиса, '#' клетки нет.

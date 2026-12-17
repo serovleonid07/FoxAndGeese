@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Собственный список ходов на обычном массиве фиксированного размера.
 // (Готовые коллекции вроде ArrayList по заданию использовать нельзя.)
 public class MoveList {

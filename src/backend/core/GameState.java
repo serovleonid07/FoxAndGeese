@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Состояние игры: поле, где лиса, сколько гусей, чей ход, сколько ходов сыграно.
 // Ход можно сделать (makeMove) и отменить (undoMove). Это нужно компьютеру,
 // чтобы быстро «пробовать» ходы без копирования всего поля.
@@ -79,6 +70,25 @@ public class GameState {
     // rows — 7 строк по 7 символов: '.' пустая клетка, 'G' гусь, 'F' лиса, '#' клетки нет (углы).
     // player — кто ходит первым: PLAYER_GEESE или PLAYER_FOX.
     public static GameState fromRows(String[] rows, int player) {
+        return fromRows(rows, player, 0);
+    }
+
+    // Восстанавливает позицию вместе с числом уже сделанных ходов.
+    public static GameState fromRows(String[] rows, int player, int moveCount) {
+        if (rows == null || rows.length != GameRules.BOARD_SIZE) {
+            throw new IllegalArgumentException("Нужно передать ровно 7 строк поля");
+        }
+        if (player != GameRules.PLAYER_GEESE && player != GameRules.PLAYER_FOX) {
+            throw new IllegalArgumentException("Неизвестный игрок");
+        }
+        if (moveCount < 0 || moveCount > GameRules.MAX_MOVES) {
+            throw new IllegalArgumentException("Некорректное количество ходов");
+        }
+        for (String line : rows) {
+            if (line == null || line.length() != GameRules.BOARD_SIZE) {
+                throw new IllegalArgumentException("Каждая строка поля должна содержать 7 символов");
+            }
+        }
         Board board = new Board();
         int foxRow = -1;
         int foxCol = -1;
@@ -102,7 +112,7 @@ public class GameState {
         if (player == GameRules.PLAYER_FOX) {
             hash ^= TURN_KEY;   // число TURN_KEY включено в хэш, когда ходит лиса
         }
-        return new GameState(board, foxRow, foxCol, geeseCount, player, 0, hash);
+        return new GameState(board, foxRow, foxCol, geeseCount, player, moveCount, hash);
     }
 
     // Приватный конструктор для copy(): просто переписывает все поля.
@@ -120,6 +130,31 @@ public class GameState {
     // Делает полную независимую копию состояния.
     public GameState copy() {
         return new GameState(board.copy(), foxRow, foxCol, geeseCount, currentPlayer, moveCount, hash);
+    }
+
+    // Представляет поле семью строками для сохранения партии.
+    // '#' — клетка вне поля, '.' — пустая клетка, F — лиса, G — гусь.
+    public String[] toRows() {
+        String[] rows = new String[GameRules.BOARD_SIZE];
+        for (int row = 0; row < GameRules.BOARD_SIZE; row++) {
+            StringBuilder line = new StringBuilder(GameRules.BOARD_SIZE);
+            for (int col = 0; col < GameRules.BOARD_SIZE; col++) {
+                if (!board.isInside(row, col)) {
+                    line.append('#');
+                } else {
+                    int piece = board.get(row, col);
+                    if (piece == GameRules.FOX) {
+                        line.append('F');
+                    } else if (piece == GameRules.GOOSE) {
+                        line.append('G');
+                    } else {
+                        line.append('.');
+                    }
+                }
+            }
+            rows[row] = line.toString();
+        }
+        return rows;
     }
 
     // Ставит лису в свободную клетку (row, col). Можно вызвать только один раз, до начала партии.
