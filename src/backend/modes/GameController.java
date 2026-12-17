@@ -37,6 +37,63 @@ public class GameController {
     private final PuzzleSolver solver = new PuzzleSolver();   // точная защита соперника и проверка «решение ещё есть»
     private boolean puzzleDeadEnd = false;         // задача прервана: после хода решения уже нет
     private int puzzleCaptures = 0;                // сколько гусей съела лиса (ходы человека)
+    private long gameVersion = 0;                  // меняется при смене партии или параметров поиска
+
+    // Снимок данных, необходимых для расчёта хода вне Swing-потока.
+    public static final class ComputerTurnRequest {
+        private final GameState state;
+        private final AiPlayer searchAi;
+        private final Puzzle puzzle;
+        private final int puzzleMoves;
+        private final int puzzleCaptures;
+        private final int depth;
+        private final long gameVersion;
+        private final long expectedHash;
+        private final int expectedMoveCount;
+        private final int expectedPlayer;
+
+        private ComputerTurnRequest(GameState state, AiPlayer searchAi, Puzzle puzzle,
+                                    int puzzleMoves, int puzzleCaptures, int depth,
+                                    long gameVersion, long expectedHash,
+                                    int expectedMoveCount, int expectedPlayer) {
+            this.state = state;
+            this.searchAi = searchAi;
+            this.puzzle = puzzle;
+            this.puzzleMoves = puzzleMoves;
+            this.puzzleCaptures = puzzleCaptures;
+            this.depth = depth;
+            this.gameVersion = gameVersion;
+            this.expectedHash = expectedHash;
+            this.expectedMoveCount = expectedMoveCount;
+            this.expectedPlayer = expectedPlayer;
+        }
+    }
+
+    // Готовый результат поиска. Его можно применить только к той же позиции и партии.
+    public static final class ComputerTurn {
+        private final boolean foxPlacement;
+        private final int foxRow;
+        private final int foxCol;
+        private final Move move;
+        private final long gameVersion;
+        private final long expectedHash;
+        private final int expectedMoveCount;
+        private final int expectedPlayer;
+        private final int expectedDepth;
+
+        private ComputerTurn(boolean foxPlacement, int foxRow, int foxCol, Move move,
+                             ComputerTurnRequest request) {
+            this.foxPlacement = foxPlacement;
+            this.foxRow = foxRow;
+            this.foxCol = foxCol;
+            this.move = move;
+            this.gameVersion = request.gameVersion;
+            this.expectedHash = request.expectedHash;
+            this.expectedMoveCount = request.expectedMoveCount;
+            this.expectedPlayer = request.expectedPlayer;
+            this.expectedDepth = request.depth;
+        }
+    }
 
     public GameController() {
         newGame(true, false, 5);
@@ -46,6 +103,7 @@ public class GameController {
     // geeseHuman: true, если за гусей играет человек. foxHuman: true, если за лису играет человек.
     // depth: глубина поиска компьютера (чем больше, тем он сильнее, но медленнее).
     public void newGame(boolean geeseHuman, boolean foxHuman, int depth) {
+        gameVersion++;
         state = new GameState();
         isHuman[GameRules.PLAYER_GEESE] = geeseHuman;
         isHuman[GameRules.PLAYER_FOX] = foxHuman;
@@ -60,6 +118,7 @@ public class GameController {
 
     // Начинает задачу. Человек играет за ту сторону, которой дана задача, соперника ведёт компьютер.
     public void newPuzzle(Puzzle task, int depth) {
+        gameVersion++;
         state = task.createState();
         isHuman[GameRules.PLAYER_GEESE] = task.geeseHuman;
         isHuman[GameRules.PLAYER_FOX] = !task.geeseHuman;
@@ -89,12 +148,16 @@ public class GameController {
 
     // Конец партии по времени: проиграл тот, чей ход (loser: PLAYER_GEESE или PLAYER_FOX).
     public void endByTimeout(int loser) {
+        gameVersion++;
         result = loser == GameRules.PLAYER_FOX ? GameRules.RESULT_GEESE_WIN : GameRules.RESULT_FOX_WINS;
     }
 
     // Меняет глубину поиска во время игры.
     public void setDepth(int depth) {
-        aiDepth = depth;
+        if (aiDepth != depth) {
+            aiDepth = depth;
+            gameVersion++;
+        }
     }
 
     public int getDepth() {
@@ -201,29 +264,90 @@ public class GameController {
 
     // ---------- Действия компьютера ----------
 
-    // Компьютер делает одно действие: ставит лису или делает ход.
-    public void doComputerStep() {
+    // Создаёт независимый снимок позиции. Этот метод вызывается в Swing-потоке.
+    public ComputerTurnRequest createComputerTurnRequest() {
         if (!isComputerTurn()) {
-            return;
+            return null;
         }
-        if (!state.isFoxPlaced()) {
-            int depth = Math.min(aiDepth, 5);
-            int[] cell = ai.chooseFoxStart(state, depth);
-            state.placeFox(cell[0], cell[1]);
-            updateResult();
-            return;
+        return new ComputerTurnRequest(state.copy(), ai.copyForSearch(), puzzle,
+                puzzleMoves, puzzleCaptures, aiDepth, gameVersion,
+                state.getHash(), state.getMoveCount(), getActivePlayer());
+    }
+
+    // Долгий поиск выполняется на переданном снимке и не обращается к текущей партии.
+    // Метод можно безопасно запускать в SwingWorker.
+    public static ComputerTurn calculateComputerTurn(ComputerTurnRequest request) {
+        if (request == null) {
+            return null;
         }
+        GameState searchState = request.state;
+        if (!searchState.isFoxPlaced()) {
+            int[] cell = request.searchAi.chooseFoxStart(searchState, Math.min(request.depth, 5));
+            if (cell == null || cell.length < 2 || cell[0] < 0 || cell[1] < 0) {
+                return null;
+            }
+            return new ComputerTurn(true, cell[0], cell[1], null, request);
+        }
+
         Move move = null;
-        if (puzzle != null && puzzleOutcome == PUZZLE_RUNNING) {
-            // В задаче соперник защищается как можно точнее, иначе её можно решить быстрее, чем заявлено.
-            move = solver.chooseReply(state, puzzle, puzzle.movesLimit - puzzleMoves, puzzleCaptures);
+        if (request.puzzle != null) {
+            PuzzleSolver searchSolver = new PuzzleSolver();
+            move = searchSolver.chooseReply(searchState, request.puzzle,
+                    request.puzzle.movesLimit - request.puzzleMoves, request.puzzleCaptures);
         }
         if (move == null) {
-            move = ai.chooseMove(state, aiDepth);
+            move = request.searchAi.chooseMove(searchState, request.depth);
         }
-        if (move != null) {
-            applyMove(move);
+        return new ComputerTurn(false, -1, -1, move, request);
+    }
+
+    // Применяет результат поиска в Swing-потоке, только если позиция не изменилась.
+    public boolean applyComputerTurn(ComputerTurn turn) {
+        if (turn == null || !isComputerTurn()
+                || turn.gameVersion != gameVersion
+                || turn.expectedHash != state.getHash()
+                || turn.expectedMoveCount != state.getMoveCount()
+                || turn.expectedPlayer != getActivePlayer()
+                || turn.expectedDepth != aiDepth) {
+            return false;
         }
+
+        if (turn.foxPlacement) {
+            if (state.isFoxPlaced()) {
+                return false;
+            }
+            state.placeFox(turn.foxRow, turn.foxCol);
+            updateResult();
+            return true;
+        }
+
+        if (turn.move == null) {
+            updateResult();
+            return true;
+        }
+
+        MoveGenerator.getMoves(state, tempMoves);
+        for (int i = 0; i < tempMoves.size(); i++) {
+            Move legal = tempMoves.get(i);
+            if (sameMove(legal, turn.move)) {
+                applyMove(legal);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean sameMove(Move first, Move second) {
+        return first.fromRow == second.fromRow && first.fromCol == second.fromCol
+                && first.toRow == second.toRow && first.toCol == second.toCol
+                && first.capturedRow == second.capturedRow && first.capturedCol == second.capturedCol;
+    }
+
+    // Совместимый синхронный вызов для вспомогательных сценариев и тестов.
+    // В интерфейсе игры используется SwingWorker.
+    public void doComputerStep() {
+        ComputerTurnRequest request = createComputerTurnRequest();
+        applyComputerTurn(calculateComputerTurn(request));
     }
 
     // ---------- Подсказка ----------
