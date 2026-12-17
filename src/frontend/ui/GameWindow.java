@@ -26,6 +26,9 @@ import javax.swing.JDialog;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
+import javax.swing.SwingWorker;
+import javax.swing.JOptionPane;
+import java.util.concurrent.ExecutionException;
 import javax.swing.border.EmptyBorder;
 import java.awt.event.KeyEvent;
 import java.awt.Toolkit;
@@ -47,7 +50,8 @@ public class GameWindow extends JFrame {
     private int startGeese = 0;
     private int hintsUsed = 0;                  // сколько подсказок уже взято в этой партии
     private static final int HINTS_PER_GAME = 3;
-    private final Timer computerTimer;          // таймер: даёт окну перерисоваться перед ходом компьютера
+    private final Timer computerTimer;          // небольшая пауза перед запуском поиска
+    private SwingWorker<GameController.ComputerTurn, Void> computerWorker;
     private int depth = DEPTH_MEDIUM;           // выбранный уровень сложности
     private int puzzleIndex = -1;               // номер текущей задачи (-1: идёт обычная партия)
     private static final int PUZZLE_DEPTH = 3;  // глубина поиска соперника в задачах
@@ -92,8 +96,12 @@ public class GameWindow extends JFrame {
 
             @Override
             public void setLevel(int value) {
+                stopComputerTurn();
                 depth = value;
                 controller.setDepth(value);
+                if (controller.isComputerTurn()) {
+                    computerTimer.restart();
+                }
             }
 
             @Override
@@ -123,7 +131,7 @@ public class GameWindow extends JFrame {
 
             @Override
             public boolean canUndo() {
-                return controller.canUndo() && !computerTimer.isRunning();
+                return controller.canUndo() && !isComputerBusy();
             }
 
             @Override
@@ -197,7 +205,7 @@ public class GameWindow extends JFrame {
         root.add(gamePanel, "game");
         setContentPane(root);
 
-        computerTimer = new Timer(300, e -> computerStep());
+        computerTimer = new Timer(300, e -> startComputerTurn());
         computerTimer.setRepeats(false);
 
         Settings.addThemeListener(old -> MenuStyle.retint(root, old));
@@ -275,7 +283,7 @@ public class GameWindow extends JFrame {
 
     // Начинает новую партию.
     private void startNewGame(boolean geeseHuman, boolean foxHuman) {
-        computerTimer.stop();
+        stopComputerTurn();
         lastGeeseHuman = geeseHuman;
         lastFoxHuman = foxHuman;
         puzzleIndex = -1;
@@ -308,7 +316,7 @@ public class GameWindow extends JFrame {
 
     // Начинает задачу с номером index.
     private void startPuzzle(int index) {
-        computerTimer.stop();
+        stopComputerTurn();
         puzzleIndex = index;
         Puzzle puzzle = PuzzleBook.get(index);
         lastGeeseHuman = puzzle.geeseHuman;
@@ -426,7 +434,7 @@ public class GameWindow extends JFrame {
 
     // Показывает стартовое меню. Партия, которая шла, просто остаётся позади.
     private void showMenu() {
-        computerTimer.stop();
+        stopComputerTurn();
         turnTimer.stop();
         pausedLeft = -1;
         setCursor(Cursor.getDefaultCursor());
@@ -446,7 +454,7 @@ public class GameWindow extends JFrame {
 
     // Окно «Справка и статистика»: вкладки правила, управление и статистика. Партия на это время стоит.
     private void showInfo(int tab) {
-        computerTimer.stop();
+        stopComputerTurn();
         pauseTurnTimer();
         gamePanel.closeMenu();
         PieceImages images = new PieceImages();
@@ -512,7 +520,7 @@ public class GameWindow extends JFrame {
 
     // Отменяет ход.
     private void undo() {
-        if (controller.canUndo() && !computerTimer.isRunning()) {
+        if (controller.canUndo() && !isComputerBusy()) {
             controller.undo();
             undoCount++;
             Achievements.add("undo_used", 1);
@@ -532,7 +540,9 @@ public class GameWindow extends JFrame {
         gamePanel.refreshButtons();
         updateCursor();
         if (controller.isComputerTurn()) {
-            computerTimer.restart();
+            if (computerWorker == null) {
+                computerTimer.restart();
+            }
         } else if (controller.isGameOver() && !resultShown) {
             resultShown = true;
             recordStats();
@@ -615,15 +625,74 @@ public class GameWindow extends JFrame {
         boardPanel.updateCursor();
     }
 
-    // Ход компьютера (вызывается таймером).
-    private void computerStep() {
-        int movesBefore = controller.getMoveCount();
-        controller.doComputerStep();
-        if (controller.getMoveCount() > movesBefore) {
-            boardPanel.animateLastMove();      // плавно двигаем фишку компьютера
+    // Проверяет, занят ли компьютер: ожидает запуска или уже считает ход.
+    private boolean isComputerBusy() {
+        return computerTimer.isRunning() || computerWorker != null;
+    }
+
+    // Останавливает ожидание и отменяет устаревший поиск.
+    // Сам поиск работает только с копией позиции, поэтому его безопасно прервать логически.
+    private void stopComputerTurn() {
+        computerTimer.stop();
+        SwingWorker<GameController.ComputerTurn, Void> oldWorker = computerWorker;
+        computerWorker = null;
+        if (oldWorker != null) {
+            oldWorker.cancel(true);
         }
-        boardPanel.repaint();
-        afterChange();
+    }
+
+    // Создаёт снимок позиции в EDT, а затем передаёт долгий расчёт в отдельный поток.
+    private void startComputerTurn() {
+        if (!controller.isComputerTurn() || computerWorker != null) {
+            return;
+        }
+        GameController.ComputerTurnRequest request = controller.createComputerTurnRequest();
+        if (request == null) {
+            return;
+        }
+        int movesBefore = controller.getMoveCount();
+
+        SwingWorker<GameController.ComputerTurn, Void> worker = new SwingWorker<>() {
+            @Override
+            protected GameController.ComputerTurn doInBackground() {
+                return GameController.calculateComputerTurn(request);
+            }
+
+            @Override
+            protected void done() {
+                if (computerWorker != this) {
+                    return;
+                }
+                computerWorker = null;
+                if (isCancelled()) {
+                    gamePanel.refreshButtons();
+                    return;
+                }
+                try {
+                    boolean changed = controller.applyComputerTurn(get());
+                    if (changed && controller.getMoveCount() > movesBefore) {
+                        boardPanel.animateLastMove();
+                    }
+                    boardPanel.repaint();
+                    afterChange();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    String message = cause == null ? ex.getMessage() : cause.getMessage();
+                    JOptionPane.showMessageDialog(GameWindow.this,
+                            "Не удалось выполнить ход компьютера: " + message,
+                            "Ошибка", JOptionPane.ERROR_MESSAGE);
+                    updateStatus();
+                    gamePanel.refreshButtons();
+                    updateCursor();
+                }
+            }
+        };
+
+        computerWorker = worker;
+        gamePanel.refreshButtons();
+        worker.execute();
     }
 
     // ---------- Тексты ----------
