@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-if grep -R -n -E '^import (frontend\\.|java\\.awt\\.|javax\\.swing\\.)' src/backend; then
+if grep -R -n -E '^import (frontend\.|java\.awt\.|javax\.swing\.)' src/backend; then
     echo "Backend packages must not depend on frontend or desktop UI classes."
     exit 1
 fi
