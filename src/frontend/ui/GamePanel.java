@@ -294,6 +294,7 @@ public class GamePanel extends JLayeredPane {
         drop.setPreferredSize(new Dimension(Math.max(318, pref.width), pref.height));
         // Клавиши по кнопкам.
         installKeysRecursive(drop);
+        refreshButtons();
     }
 
     private void act(Runnable r) {
