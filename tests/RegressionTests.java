@@ -1,0 +1,138 @@
+import backend.core.Board;
+import backend.core.GameRules;
+import backend.core.GameState;
+import backend.core.Move;
+import backend.core.MoveGenerator;
+import backend.core.MoveList;
+import backend.modes.GameController;
+
+/**
+ * Small dependency-free regression tests.
+ * Run with: bash test.sh
+ */
+public final class RegressionTests {
+    private static int passed;
+
+    public static void main(String[] args) {
+        testBoardShape();
+        testInitialPosition();
+        testMakeAndUndoRestorePosition();
+        testCopyIsIndependent();
+        testFoxCapture();
+        testControllerRejectsAndAcceptsMoves();
+        System.out.println("Passed " + passed + " regression tests.");
+    }
+
+    private static void testBoardShape() {
+        Board board = new Board();
+        int cells = 0;
+        for (int row = 0; row < GameRules.BOARD_SIZE; row++) {
+            for (int col = 0; col < GameRules.BOARD_SIZE; col++) {
+                if (board.isInside(row, col)) {
+                    cells++;
+                }
+            }
+        }
+        check(cells == 33, "The board must contain 33 playable cells.");
+    }
+
+    private static void testInitialPosition() {
+        GameState state = new GameState();
+        check(state.getGeeseCount() == GameRules.GEESE_AT_START,
+                "The initial position must contain 17 geese.");
+        check(!state.isFoxPlaced(), "The fox must not be placed before the game starts.");
+        check(state.getMoveCount() == 0, "The initial move count must be zero.");
+    }
+
+    private static void testMakeAndUndoRestorePosition() {
+        GameState state = new GameState();
+        state.placeFox(2, 2);
+        MoveList moves = new MoveList();
+        MoveGenerator.getMoves(state, moves);
+        check(!moves.isEmpty(), "Geese must have a legal move after fox placement.");
+
+        long beforeHash = state.getHash();
+        int beforeGeese = state.getGeeseCount();
+        int beforePlayer = state.getCurrentPlayer();
+        Move move = moves.get(0);
+
+        state.makeMove(move);
+        check(state.getMoveCount() == 1, "Making a move must increase the move count.");
+        check(state.getCurrentPlayer() != beforePlayer, "A move must switch the active player.");
+
+        state.undoMove(move);
+        check(state.getMoveCount() == 0, "Undo must restore the move count.");
+        check(state.getHash() == beforeHash, "Undo must restore the position hash.");
+        check(state.getGeeseCount() == beforeGeese, "Undo must restore the goose count.");
+        check(state.getCurrentPlayer() == beforePlayer, "Undo must restore the active player.");
+    }
+
+    private static void testCopyIsIndependent() {
+        GameState original = new GameState();
+        original.placeFox(2, 2);
+        GameState copy = original.copy();
+        long originalHash = original.getHash();
+
+        MoveList moves = new MoveList();
+        MoveGenerator.getMoves(copy, moves);
+        copy.makeMove(moves.get(0));
+
+        check(original.getHash() == originalHash, "Changing a copy must not change the original state.");
+        check(original.getMoveCount() == 0, "The original move count must remain unchanged.");
+        check(copy.getMoveCount() == 1, "The copied state must accept moves independently.");
+    }
+
+    private static void testFoxCapture() {
+        String[] rows = {
+                ".......",
+                ".......",
+                ".......",
+                "...FG..",
+                ".......",
+                ".......",
+                "......."
+        };
+        GameState state = GameState.fromRows(rows, GameRules.PLAYER_FOX);
+        long beforeHash = state.getHash();
+        MoveList moves = new MoveList();
+        MoveGenerator.getMoves(state, moves);
+
+        Move capture = null;
+        for (int i = 0; i < moves.size(); i++) {
+            if (moves.get(i).isCapture()) {
+                capture = moves.get(i);
+                break;
+            }
+        }
+        check(capture != null, "The fox must be able to capture an adjacent goose.");
+        state.makeMove(capture);
+        check(state.getGeeseCount() == 0, "A capture must remove exactly one goose.");
+        check(state.getResult(new MoveList()) == GameRules.RESULT_FOX_WINS,
+                "The fox must win after the goose count reaches the winning threshold.");
+
+        state.undoMove(capture);
+        check(state.getGeeseCount() == 1, "Undo must restore the captured goose.");
+        check(state.getHash() == beforeHash, "Undo after a capture must restore the hash.");
+    }
+
+    private static void testControllerRejectsAndAcceptsMoves() {
+        GameController controller = new GameController();
+        controller.newGame(true, true, 3);
+
+        check(!controller.tryPlaceFox(3, 0), "The fox cannot be placed on an occupied goose cell.");
+        check(controller.tryPlaceFox(2, 2), "The fox can be placed on a free cell.");
+        check(!controller.tryMove(3, 0, 3, 6), "The controller must reject an illegal move.");
+        check(controller.tryMove(3, 0, 3, 1), "The controller must accept a legal goose move.");
+        check(controller.getMoveCount() == 1, "The controller must record an accepted move.");
+
+        controller.undo();
+        check(controller.getMoveCount() == 0, "Undo must restore the controller move count.");
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+        passed++;
+    }
+}
