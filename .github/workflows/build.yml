@@ -2,9 +2,9 @@ name: Build Fox and Geese
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'feature/**']
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,8 @@ jobs:
           java-version: '17'
       - name: Compile and package
         run: bash build.sh
+      - name: Run regression tests
+        run: bash test.sh
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
