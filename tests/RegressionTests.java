@@ -1,3 +1,4 @@
+import backend.bot.AiPlayer;
 import backend.core.Board;
 import backend.core.GameRules;
 import backend.core.GameState;
@@ -22,6 +23,9 @@ public final class RegressionTests {
         testControllerRejectsAndAcceptsMoves();
         testComputerSearchUsesSnapshot();
         testStaleComputerResultIsRejected();
+        testAiReturnsLegalMoveWithoutChangingState();
+        testAiChoosesWinningCapture();
+        testAlphaBetaMatchesPlainMinimax();
         System.out.println("Passed " + passed + " regression tests.");
     }
 
@@ -171,6 +175,78 @@ public final class RegressionTests {
                 "A result from an earlier game must not be applied to a new game.");
         check(!controller.getState().isFoxPlaced(),
                 "Rejecting a stale result must leave the new game untouched.");
+    }
+
+    private static void testAiReturnsLegalMoveWithoutChangingState() {
+        GameState state = new GameState();
+        state.placeFox(2, 2);
+        long beforeHash = state.getHash();
+        int beforeMoves = state.getMoveCount();
+        int beforeGeese = state.getGeeseCount();
+
+        MoveList legalMoves = new MoveList();
+        MoveGenerator.getMoves(state, legalMoves);
+        Move chosen = new AiPlayer().chooseMove(state, 2);
+
+        check(chosen != null, "The AI must return a move when legal moves exist.");
+        boolean legal = false;
+        for (int i = 0; i < legalMoves.size(); i++) {
+            if (sameMove(chosen, legalMoves.get(i))) {
+                legal = true;
+                break;
+            }
+        }
+        check(legal, "The AI must return one of the legal moves.");
+        check(state.getHash() == beforeHash && state.getMoveCount() == beforeMoves
+                        && state.getGeeseCount() == beforeGeese,
+                "The AI search must restore the original position after searching.");
+    }
+
+    private static void testAiChoosesWinningCapture() {
+        String[] rows = {
+                "##...##",
+                "##...##",
+                ".......",
+                "...FG..",
+                "GG.....",
+                "##GG.##",
+                "##GG.##"
+        };
+        GameState state = GameState.fromRows(rows, GameRules.PLAYER_FOX);
+        Move chosen = new AiPlayer().chooseMove(state, 2);
+        check(chosen != null && chosen.isCapture(),
+                "The AI must choose an immediate capture that wins the game.");
+        state.makeMove(chosen);
+        check(state.getGeeseCount() == 6,
+                "The winning capture must leave six geese.");
+        MoveList replies = new MoveList();
+        MoveGenerator.getMoves(state, replies);
+        check(state.getResult(replies) == GameRules.RESULT_FOX_WINS,
+                "The chosen capture must produce a fox victory.");
+    }
+
+    private static void testAlphaBetaMatchesPlainMinimax() {
+        GameState state = new GameState();
+        state.placeFox(2, 2);
+
+        AiPlayer plain = new AiPlayer();
+        plain.setUseAlphaBeta(false);
+        plain.setUseTable(false);
+        Move plainMove = plain.chooseMove(state.copy(), 2);
+
+        AiPlayer optimized = new AiPlayer();
+        optimized.setUseAlphaBeta(true);
+        optimized.setUseTable(true);
+        Move optimizedMove = optimized.chooseMove(state.copy(), 2);
+
+        check(plainMove != null && optimizedMove != null && sameMove(plainMove, optimizedMove),
+                "Alpha-beta and the transposition table must preserve the shallow minimax choice.");
+    }
+
+    private static boolean sameMove(Move first, Move second) {
+        return first.fromRow == second.fromRow && first.fromCol == second.fromCol
+                && first.toRow == second.toRow && first.toCol == second.toCol
+                && first.capturedRow == second.capturedRow && first.capturedCol == second.capturedCol;
     }
 
     private static void check(boolean condition, String message) {
