@@ -26,6 +26,7 @@ public final class RegressionTests {
         testAiReturnsLegalMoveWithoutChangingState();
         testAiChoosesWinningCapture();
         testAlphaBetaMatchesPlainMinimax();
+        testAiSearchStopsWhenInterrupted();
         System.out.println("Passed " + passed + " regression tests.");
     }
 
@@ -241,6 +242,28 @@ public final class RegressionTests {
 
         check(plainMove != null && optimizedMove != null && sameMove(plainMove, optimizedMove),
                 "Alpha-beta and the transposition table must preserve the shallow minimax choice.");
+    }
+
+    private static void testAiSearchStopsWhenInterrupted() {
+        GameState state = new GameState();
+        state.placeFox(2, 2);
+        long beforeHash = state.getHash();
+
+        Thread searchThread = new Thread(() -> new AiPlayer().chooseMove(state, 12));
+        searchThread.start();
+        try {
+            Thread.sleep(25);
+            searchThread.interrupt();
+            searchThread.join(3000);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("The test thread was interrupted unexpectedly.", ex);
+        }
+
+        check(!searchThread.isAlive(),
+                "The AI search must stop promptly after its worker is interrupted.");
+        check(state.getHash() == beforeHash && state.getMoveCount() == 0,
+                "An interrupted AI search must restore the original game position.");
     }
 
     private static boolean sameMove(Move first, Move second) {
