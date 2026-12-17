@@ -1,4 +1,9 @@
 import backend.bot.AiPlayer;
+import backend.services.GameSaveService;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import backend.core.Board;
 import backend.core.GameRules;
 import backend.core.GameState;
@@ -14,7 +19,7 @@ import backend.modes.GameController;
 public final class RegressionTests {
     private static int passed;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         testBoardShape();
         testInitialPosition();
         testMakeAndUndoRestorePosition();
@@ -26,6 +31,8 @@ public final class RegressionTests {
         testAiReturnsLegalMoveWithoutChangingState();
         testAiChoosesWinningCapture();
         testAlphaBetaMatchesPlainMinimax();
+        testSaveRoundTripAndRestore();
+        testSaveRejectsUnsupportedVersion();
         System.out.println("Passed " + passed + " regression tests.");
     }
 
@@ -241,6 +248,69 @@ public final class RegressionTests {
 
         check(plainMove != null && optimizedMove != null && sameMove(plainMove, optimizedMove),
                 "Alpha-beta and the transposition table must preserve the shallow minimax choice.");
+    }
+
+    private static void testSaveRoundTripAndRestore() throws Exception {
+        Path directory = Files.createTempDirectory("fox-save-test");
+        Path savePath = directory.resolve("save.properties");
+        try {
+            GameState state = new GameState();
+            state.placeFox(2, 2);
+            MoveList moves = new MoveList();
+            MoveGenerator.getMoves(state, moves);
+            state.makeMove(moves.get(0));
+
+            GameSaveService service = new GameSaveService(savePath);
+            service.save(state, true, false, 5);
+            check(service.hasSave(), "Saving a game must create a save file.");
+
+            GameSaveService.SaveData saved = service.load();
+            check(Arrays.equals(state.toRows(), saved.getRows()),
+                    "Loading must restore the exact board layout.");
+            check(saved.getCurrentPlayer() == state.getCurrentPlayer(),
+                    "Loading must restore the active player.");
+            check(saved.getMoveCount() == state.getMoveCount(),
+                    "Loading must restore the total move count.");
+            check(saved.isGeeseHuman() && !saved.isFoxHuman() && saved.getDepth() == 5,
+                    "Loading must restore the players and AI difficulty.");
+
+            String[] changedRows = saved.getRows();
+            changedRows[0] = ".......";
+            check(!Arrays.equals(changedRows, saved.getRows()),
+                    "Save data must return a defensive copy of the board rows.");
+
+            GameController controller = new GameController();
+            controller.restoreSavedGame(saved.getRows(), saved.getCurrentPlayer(), saved.getMoveCount(),
+                    saved.isGeeseHuman(), saved.isFoxHuman(), saved.getDepth());
+            check(controller.getState().getHash() == state.getHash(),
+                    "The controller must restore the saved position hash.");
+            check(controller.getMoveCount() == state.getMoveCount(),
+                    "The controller must restore the total move count.");
+            check(!controller.canUndo(),
+                    "Undo history must start empty after loading a saved position.");
+        } finally {
+            Files.deleteIfExists(savePath);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void testSaveRejectsUnsupportedVersion() throws Exception {
+        Path directory = Files.createTempDirectory("fox-save-bad-test");
+        Path savePath = directory.resolve("save.properties");
+        try {
+            Files.writeString(savePath, "version=999\\n");
+            GameSaveService service = new GameSaveService(savePath);
+            boolean rejected = false;
+            try {
+                service.load();
+            } catch (IOException ex) {
+                rejected = true;
+            }
+            check(rejected, "The save service must reject unsupported save versions.");
+        } finally {
+            Files.deleteIfExists(savePath);
+            Files.deleteIfExists(directory);
+        }
     }
 
     private static boolean sameMove(Move first, Move second) {
