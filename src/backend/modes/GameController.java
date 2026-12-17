@@ -224,6 +224,7 @@ public class GameController {
             return false;
         }
         state.placeFox(row, col);
+        gameVersion++;
         updateResult();
         return true;
     }
@@ -323,6 +324,7 @@ public class GameController {
                 return false;
             }
             state.placeFox(turn.foxRow, turn.foxCol);
+            gameVersion++;
             updateResult();
             return true;
         }
@@ -402,6 +404,7 @@ public class GameController {
             state.undoMove(moveStack[stackSize]);
             updateResult();
         } while (stackSize > 0 && !isHumanTurn());
+        gameVersion++;
         lastMove = stackSize > 0 ? moveStack[stackSize - 1] : null;
     }
 
@@ -412,6 +415,7 @@ public class GameController {
         // Кто ходит: после makeMove ход перейдёт к сопернику, поэтому запоминаем до хода.
         boolean humanMoves = isHuman[state.getCurrentPlayer()];
         state.makeMove(move);
+        gameVersion++;
         moveStack[stackSize] = move;
         stackSize++;
         ai.remember(state);
