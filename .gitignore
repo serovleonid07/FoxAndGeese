@@ -1,4 +1,12 @@
-exe/
-dist/
-build/
-installer/output/
+# Build output
+/build/
+/dist/
+/exe/
+/installer/output/
+/FoxAndGeese.jar
+
+# Java and IDE files
+*.class
+*.iml
+.idea/
+out/
