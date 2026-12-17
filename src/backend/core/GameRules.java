@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Все постоянные значения игры «Лиса и гуси» в одном месте.
 // Если нужно изменить правило (например, число гусей), меняем только здесь.
 public class GameRules {
