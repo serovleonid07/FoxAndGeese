@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Состояние игры: поле, где лиса, сколько гусей, чей ход, сколько ходов сыграно.
 // Ход можно сделать (makeMove) и отменить (undoMove). Это нужно компьютеру,
 // чтобы быстро «пробовать» ходы без копирования всего поля.

@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Игровое поле: двумерный массив 7x7 в форме креста.
 // В каждой клетке лежит число: OUTSIDE, EMPTY, FOX или GOOSE (см. GameRules).
 public class Board {

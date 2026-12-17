@@ -1,14 +1,6 @@
 package backend.bot;
 
 import backend.core.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Компьютерный игрок. Выбирает ход алгоритмом MiniMax с альфа-бета отсечением
 // и таблицей уже виденных позиций.
 // Идея MiniMax: лиса хочет, чтобы оценка была как можно БОЛЬШЕ (максимизирует),
