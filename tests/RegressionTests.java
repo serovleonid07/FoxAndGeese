@@ -20,6 +20,8 @@ public final class RegressionTests {
         testCopyIsIndependent();
         testFoxCapture();
         testControllerRejectsAndAcceptsMoves();
+        testComputerSearchUsesSnapshot();
+        testStaleComputerResultIsRejected();
         System.out.println("Passed " + passed + " regression tests.");
     }
 
@@ -127,6 +129,48 @@ public final class RegressionTests {
 
         controller.undo();
         check(controller.getMoveCount() == 0, "Undo must restore the controller move count.");
+    }
+
+    private static void testComputerSearchUsesSnapshot() {
+        GameController controller = new GameController();
+        controller.newGame(true, false, 2);
+
+        GameController.ComputerTurnRequest startRequest = controller.createComputerTurnRequest();
+        GameController.ComputerTurn foxPlacement = GameController.calculateComputerTurn(startRequest);
+        check(!controller.getState().isFoxPlaced(),
+                "Calculating a computer turn must not mutate the live game state.");
+        check(controller.applyComputerTurn(foxPlacement),
+                "The controller must apply a valid computer fox placement.");
+        check(controller.getState().isFoxPlaced(), "The fox must be placed after applying the result.");
+
+        MoveList moves = new MoveList();
+        MoveGenerator.getMoves(controller.getState(), moves);
+        Move gooseMove = moves.get(0);
+        check(controller.tryMove(gooseMove.fromRow, gooseMove.fromCol, gooseMove.toRow, gooseMove.toCol),
+                "A human goose move must be accepted.");
+
+        long beforeHash = controller.getState().getHash();
+        int beforeMoves = controller.getMoveCount();
+        GameController.ComputerTurnRequest request = controller.createComputerTurnRequest();
+        GameController.ComputerTurn reply = GameController.calculateComputerTurn(request);
+        check(controller.getState().getHash() == beforeHash && controller.getMoveCount() == beforeMoves,
+                "The background search must leave the live position unchanged.");
+        check(controller.applyComputerTurn(reply), "The controller must apply the computed legal reply.");
+        check(controller.getMoveCount() == beforeMoves + 1,
+                "Applying a computer move must increase the move count.");
+    }
+
+    private static void testStaleComputerResultIsRejected() {
+        GameController controller = new GameController();
+        controller.newGame(true, false, 2);
+        GameController.ComputerTurnRequest request = controller.createComputerTurnRequest();
+        GameController.ComputerTurn result = GameController.calculateComputerTurn(request);
+
+        controller.newGame(true, false, 2);
+        check(!controller.applyComputerTurn(result),
+                "A result from an earlier game must not be applied to a new game.");
+        check(!controller.getState().isFoxPlaced(),
+                "Rejecting a stale result must leave the new game untouched.");
     }
 
     private static void check(boolean condition, String message) {

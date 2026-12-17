@@ -52,6 +52,17 @@ public class AiPlayer {
         historyCount = 0;
     }
 
+    // Создаёт отдельный экземпляр для фонового поиска, сохраняя историю повторений.
+    // Таблица позиций и рабочие списки ходов у копии свои.
+    public AiPlayer copyForSearch() {
+        AiPlayer copy = new AiPlayer();
+        copy.useAlphaBeta = useAlphaBeta;
+        copy.useTable = useTable;
+        copy.historyCount = historyCount;
+        System.arraycopy(history, 0, copy.history, 0, historyCount);
+        return copy;
+    }
+
     // Считает, сколько раз позиция с хэшем hash уже встречалась в партии.
     private int timesSeen(long hash) {
         int times = 0;
@@ -89,6 +100,9 @@ public class AiPlayer {
         int beta = INFINITY;
 
         for (int i = 0; i < moves.size(); i++) {
+            if (Thread.currentThread().isInterrupted()) {
+                break;
+            }
             Move move = moves.get(i);
             state.makeMove(move);
             int value = search(state, depth - 1, alpha, beta);
@@ -125,8 +139,8 @@ public class AiPlayer {
         int bestCol = -1;
         int bestValue = -INFINITY;
 
-        for (int row = 0; row < GameRules.BOARD_SIZE; row++) {
-            for (int col = 0; col < GameRules.BOARD_SIZE; col++) {
+        for (int row = 0; row < GameRules.BOARD_SIZE && !Thread.currentThread().isInterrupted(); row++) {
+            for (int col = 0; col < GameRules.BOARD_SIZE && !Thread.currentThread().isInterrupted(); col++) {
                 if (board.isInside(row, col) && board.get(row, col) == GameRules.EMPTY) {
                     GameState copy = state.copy();
                     copy.placeFox(row, col);
@@ -158,6 +172,9 @@ public class AiPlayer {
     // depth — сколько ходов ещё можно посмотреть вперёд, alpha и beta — границы отсечения.
     // Возвращает оценку позиции (для лисы: больше — лучше).
     private int search(GameState state, int depth, int alpha, int beta) {
+        if (Thread.currentThread().isInterrupted()) {
+            return Evaluator.evaluate(state);
+        }
         nodeCount++;
 
         // Считаем ходы текущего игрока (нужны и для проверки конца игры, и для перебора).
