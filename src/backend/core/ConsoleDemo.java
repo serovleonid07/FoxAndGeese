@@ -1,14 +1,6 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
+import backend.bot.AiPlayer;
 // Проверка без графики: компьютер играет сам с собой, затем сравниваем скорость поиска.
 // Запуск: java -cp out backend.ConsoleDemo
 public class ConsoleDemo {
