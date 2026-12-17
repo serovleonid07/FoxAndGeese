@@ -1,14 +1,6 @@
 package backend.bot;
 
 import backend.core.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Оценочная функция: превращает позицию в одно число.
 // Чем число БОЛЬШЕ, тем лучше позиция для ЛИСЫ. Чем МЕНЬШЕ (отрицательнее), тем лучше для ГУСЕЙ.
 public class Evaluator {
