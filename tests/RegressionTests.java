@@ -49,7 +49,7 @@ public final class RegressionTests {
         state.placeFox(2, 2);
         MoveList moves = new MoveList();
         MoveGenerator.getMoves(state, moves);
-        check(!moves.isEmpty(), "Geese must have a legal move after fox placement.");
+        check(moves.size() > 0, "Geese must have a legal move after fox placement.");
 
         long beforeHash = state.getHash();
         int beforeGeese = state.getGeeseCount();
@@ -121,8 +121,8 @@ public final class RegressionTests {
 
         check(!controller.tryPlaceFox(3, 0), "The fox cannot be placed on an occupied goose cell.");
         check(controller.tryPlaceFox(2, 2), "The fox can be placed on a free cell.");
-        check(!controller.tryMove(3, 0, 3, 6), "The controller must reject an illegal move.");
-        check(controller.tryMove(3, 0, 3, 1), "The controller must accept a legal goose move.");
+        check(!controller.tryMove(5, 2, 5, 3), "The controller must reject an illegal move.");
+        check(controller.tryMove(5, 2, 6, 2), "The controller must accept a legal goose move.");
         check(controller.getMoveCount() == 1, "The controller must record an accepted move.");
 
         controller.undo();
