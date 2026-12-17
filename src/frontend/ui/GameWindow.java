@@ -3,6 +3,7 @@ package frontend.ui;
 import backend.bot.*;
 import backend.core.*;
 import backend.modes.*;
+import backend.services.GameSaveService;
 import frontend.achievements.*;
 import frontend.effects.*;
 import frontend.graphics.*;
@@ -42,6 +43,7 @@ public class GameWindow extends JFrame {
     private static final int[] DEPTHS = {DEPTH_EASY, DEPTH_MEDIUM, DEPTH_HARD};
 
     private final GameController controller = new GameController();
+    private final GameSaveService saveService = new GameSaveService();
     private final CursorSet cursors = new CursorSet();   // курсоры лисы и гуся
     private final BoardPanel boardPanel;
     private GamePanel gamePanel;
@@ -150,6 +152,27 @@ public class GameWindow extends JFrame {
             }
 
             @Override
+            public void saveGame() {
+                GameWindow.this.saveGame();
+            }
+
+            @Override
+            public void loadGame() {
+                GameWindow.this.loadGame();
+            }
+
+            @Override
+            public boolean canSaveGame() {
+                return puzzleIndex < 0 && !controller.isGameOver()
+                        && controller.getState().isFoxPlaced();
+            }
+
+            @Override
+            public boolean canLoadGame() {
+                return saveService.hasSave();
+            }
+
+            @Override
             public void volume() {
                 VolumePanel.showDialog(GameWindow.this);
             }
@@ -199,6 +222,16 @@ public class GameWindow extends JFrame {
             public void onToggleFullscreen() {
                 applyScreenMode();
             }
+
+            @Override
+            public boolean hasSavedGame() {
+                return saveService.hasSave();
+            }
+
+            @Override
+            public void onLoadSavedGame() {
+                loadGame();
+            }
         });
 
         root.add(menuPanel, "menu");
@@ -242,6 +275,8 @@ public class GameWindow extends JFrame {
     private void bindGameKeys() {
         int ctrl = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
         bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_Z, ctrl), this::undo);
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_S, ctrl), this::saveGame);
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_O, ctrl), this::loadGame);
         bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_M, ctrl), this::showMenu);
         bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), () -> startNewGame(true, false));
         bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0), () -> startNewGame(false, true));
@@ -518,6 +553,72 @@ public class GameWindow extends JFrame {
         }
     }
 
+    // Сохраняет текущую обычную партию.
+    private void saveGame() {
+        if (puzzleIndex >= 0 || controller.isGameOver() || !controller.getState().isFoxPlaced()) {
+            JOptionPane.showMessageDialog(this, "Сохранить можно только текущую обычную партию.",
+                    "Сохранение", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        try {
+            saveService.save(controller.getState(),
+                    controller.isHuman(GameRules.PLAYER_GEESE),
+                    controller.isHuman(GameRules.PLAYER_FOX), depth);
+            gamePanel.refreshButtons();
+            menuPanel.refreshSavedGameButton();
+            JOptionPane.showMessageDialog(this,
+                    "Партия сохранена. История отмены ходов не сохраняется.",
+                    "Сохранение", JOptionPane.INFORMATION_MESSAGE);
+        } catch (java.io.IOException | IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this, "Не удалось сохранить партию: " + ex.getMessage(),
+                    "Ошибка сохранения", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    // Загружает последнюю сохранённую обычную партию.
+    private void loadGame() {
+        if (!saveService.hasSave()) {
+            JOptionPane.showMessageDialog(this, "Сохранённой партии пока нет.",
+                    "Загрузка", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        try {
+            GameSaveService.SaveData saved = saveService.load();
+            stopComputerTurn();
+            turnTimer.stop();
+            controller.restoreSavedGame(saved.getRows(), saved.getCurrentPlayer(), saved.getMoveCount(),
+                    saved.isGeeseHuman(), saved.isFoxHuman(), saved.getDepth());
+
+            depth = saved.getDepth();
+            lastGeeseHuman = saved.isGeeseHuman();
+            lastFoxHuman = saved.isFoxHuman();
+            puzzleIndex = -1;
+            turnSeconds = (lastGeeseHuman && lastFoxHuman) ? Settings.getTurnSeconds() : 0;
+            turnKey = -1;
+            pausedLeft = -1;
+            timedOut = false;
+            hintsUsed = 0;
+            shownHints = 0;
+            undoCount = 0;
+            startGeese = GameRules.GEESE_AT_START;
+            resultShown = false;
+            statsRecorded = false;
+
+            boardPanel.stopAnimation();
+            boardPanel.clearSelection();
+            boardPanel.repaint();
+            showGame();
+            menuPanel.refreshSavedGameButton();
+            JOptionPane.showMessageDialog(this,
+                    "Партия загружена. История отмены ходов начинается заново.",
+                    "Загрузка", JOptionPane.INFORMATION_MESSAGE);
+            afterChange();
+        } catch (java.io.IOException | IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this, "Не удалось загрузить партию: " + ex.getMessage(),
+                    "Ошибка загрузки", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     // Отменяет ход.
     private void undo() {
         if (controller.canUndo() && !isComputerBusy()) {
@@ -761,6 +862,7 @@ public class GameWindow extends JFrame {
             + "  Esc — снять выбор / закрыть панель\n"
             + "  F10 — открыть меню (три палочки)\n"
             + "  Ctrl+Z — отменить ход\n"
+            + "  Ctrl+S — сохранить партию, Ctrl+O — загрузить\n"
             + "  F2 / F3 / F4 — новая игра (за гусей / за лису / два игрока)\n"
             + "  F5 — начать задачу заново\n"
             + "  F1 — справка";
