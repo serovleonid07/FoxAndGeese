@@ -1,14 +1,5 @@
 package backend.bot;
 
-import backend.core.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Таблица уже виденных позиций (быстрый поиск ситуаций, которые уже были рассмотрены).
 // Это своя хэш-таблица на массивах. Ключ — хэш позиции (число long из GameState).
 // Если позиция уже оценена на достаточную глубину, берём готовый ответ и не считаем заново.
