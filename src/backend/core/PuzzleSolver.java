@@ -37,7 +37,7 @@ public class PuzzleSolver {
     // Гуси ходят, у них осталось n ходов, чтобы запереть лису.
     private boolean trap(GameState s, int n, int depth) {
         nodes++;
-        if (over() || depth > 58) {
+        if (Thread.currentThread().isInterrupted() || over() || depth > 58) {
             return false;
         }
         long key = s.getHash() * 31 + n * 2 + 1;
@@ -160,6 +160,9 @@ public class PuzzleSolver {
         MoveList ml = new MoveList();
         MoveGenerator.getMoves(s, ml);
         for (Move x : copy(ml)) {
+            if (Thread.currentThread().isInterrupted()) {
+                return null;
+            }
             s.makeMove(x);
             MoveList nl = new MoveList();
             MoveGenerator.getMoves(s, nl);
@@ -188,6 +191,9 @@ public class PuzzleSolver {
         MoveList ml = new MoveList();
         MoveGenerator.getMoves(s, ml);
         for (Move x : copy(ml)) {
+            if (Thread.currentThread().isInterrupted()) {
+                return true;
+            }
             s.makeMove(x);
             MoveList nl = new MoveList();
             MoveGenerator.getMoves(s, nl);
