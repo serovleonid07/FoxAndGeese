@@ -295,8 +295,14 @@ public class GameController {
             move = searchSolver.chooseReply(searchState, request.puzzle,
                     request.puzzle.movesLimit - request.puzzleMoves, request.puzzleCaptures);
         }
+        if (Thread.currentThread().isInterrupted()) {
+            return null;
+        }
         if (move == null) {
             move = request.searchAi.chooseMove(searchState, request.depth);
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            return null;
         }
         return new ComputerTurn(false, -1, -1, move, request);
     }
