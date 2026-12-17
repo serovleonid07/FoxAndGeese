@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Один ход игрока: откуда, куда и (если был прыжок) какого гуся съели.
 // Объект не меняется после создания (все поля final).
 public class Move {
