@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Генератор ходов: по позиции строит список всех допустимых ходов игрока, чей сейчас ход.
 // Правила ходов:
 //   гусь — на одну свободную клетку вверх, вниз, влево или вправо;
