@@ -205,6 +205,31 @@ public class GameController {
         return !state.isFoxPlaced();
     }
 
+    // Восстанавливает обычную сохранённую партию. История отмены начинает собираться заново.
+    public void restoreSavedGame(String[] rows, int player, int moveCount,
+                                 boolean geeseHuman, boolean foxHuman, int depth) {
+        GameState restored = GameState.fromRows(rows, player, moveCount);
+        if (!restored.isFoxPlaced()) {
+            throw new IllegalArgumentException("В сохранённой партии не найдена лиса");
+        }
+        gameVersion++;
+        state = restored;
+        isHuman[GameRules.PLAYER_GEESE] = geeseHuman;
+        isHuman[GameRules.PLAYER_FOX] = foxHuman;
+        aiDepth = depth;
+        stackSize = 0;
+        result = GameRules.RESULT_NONE;
+        lastMove = null;
+        puzzle = null;
+        puzzleOutcome = PUZZLE_RUNNING;
+        puzzleMoves = 0;
+        puzzleCaptures = 0;
+        puzzleDeadEnd = false;
+        solver.reset();
+        ai.forgetHistory();
+        updateResult();
+    }
+
     // ---------- Действия человека ----------
 
     // Ставит лису в клетку (row, col). Возвращает true, если получилось.
@@ -464,5 +489,5 @@ public class GameController {
     public GameState getState() { return state; }
     public int getResult() { return result; }
     public Move getLastMove() { return lastMove; }
-    public int getMoveCount() { return stackSize; }
+    public int getMoveCount() { return state.getMoveCount(); }
 }
