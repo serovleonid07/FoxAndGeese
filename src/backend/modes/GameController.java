@@ -1,14 +1,7 @@
 package backend.modes;
 
-import backend.bot.*;
+import backend.bot.AiPlayer;
 import backend.core.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Контроллер игры: связывает правила (GameState), компьютерного игрока (AiPlayer)
 // и интерфейс. Здесь нет графики, поэтому его можно проверять без окна.
 // Интерфейс только вызывает методы этого класса и рисует то, что он вернул.
