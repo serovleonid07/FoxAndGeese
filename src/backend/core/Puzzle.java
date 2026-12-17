@@ -1,14 +1,5 @@
 package backend.core;
 
-import backend.bot.*;
-import backend.modes.*;
-import frontend.achievements.*;
-import frontend.effects.*;
-import frontend.graphics.*;
-import frontend.sound.*;
-import frontend.themes.*;
-import frontend.ui.*;
-
 // Одна задача: готовая позиция и цель.
 //   Задача за гусей: заприте лису за несколько ходов (лиса защищается как может).
 //   Задача за лису: съешьте нужное число гусей за несколько ходов (гуси защищаются как могут).
