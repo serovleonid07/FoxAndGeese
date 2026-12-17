@@ -45,6 +45,10 @@ public class GamePanel extends JLayeredPane {
         void hint();
         int hintsLeft();            // сколько подсказок осталось (-1: без ограничения)
         void info();                // справка и статистика
+        void saveGame();
+        void loadGame();
+        boolean canSaveGame();
+        boolean canLoadGame();
         void volume();
         void toggleScreen();
         void mainMenu();
@@ -69,6 +73,8 @@ public class GamePanel extends JLayeredPane {
     };
     private final InfoPanel info = new InfoPanel();
     private final TurnBar turnBar;
+    private MenuStyle.Button saveGameButton;
+    private MenuStyle.Button loadGameButton;
 
     public GamePanel(BoardPanel board, TurnBar turnBar, Actions actions) {
         this.board = board;
@@ -135,6 +141,12 @@ public class GamePanel extends JLayeredPane {
         int left = actions.hintsLeft();
         hint.setBadge(left < 0 ? "∞" : String.valueOf(left));
         hint.setEnabled(left != 0);
+        if (saveGameButton != null) {
+            saveGameButton.setEnabled(actions.canSaveGame());
+        }
+        if (loadGameButton != null) {
+            loadGameButton.setEnabled(actions.canLoadGame());
+        }
         repaint();
     }
 
@@ -268,6 +280,10 @@ public class GamePanel extends JLayeredPane {
         drop.add(row(small("Громкость…", () -> act(actions::volume)), hintMode));
         drop.add(Box.createVerticalStrut(4));
         drop.add(themeRow());
+        drop.add(gap());
+        saveGameButton = small("Сохранить партию", () -> act(actions::saveGame));
+        loadGameButton = small("Загрузить партию", () -> act(actions::loadGame));
+        drop.add(row(saveGameButton, loadGameButton));
         drop.add(gap());
         drop.add(row(small("Справка и статистика", () -> act(actions::info))));
         drop.add(Box.createVerticalStrut(4));
