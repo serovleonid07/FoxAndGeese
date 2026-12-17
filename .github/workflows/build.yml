@@ -1,0 +1,31 @@
+name: Build Fox and Geese
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and package
+        run: bash build.sh
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: FoxAndGeese-Java17
+          path: FoxAndGeese.jar
+          if-no-files-found: error
