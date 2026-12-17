@@ -5,6 +5,8 @@ import backend.core.GameState;
 import backend.core.Move;
 import backend.core.MoveGenerator;
 import backend.core.MoveList;
+import backend.core.Puzzle;
+import backend.core.PuzzleBook;
 import backend.modes.GameController;
 
 /**
@@ -26,6 +28,8 @@ public final class RegressionTests {
         testAiReturnsLegalMoveWithoutChangingState();
         testAiChoosesWinningCapture();
         testAlphaBetaMatchesPlainMinimax();
+        testAiSearchStopsWhenInterrupted();
+        testPuzzleBookPositionsAreValid();
         System.out.println("Passed " + passed + " regression tests.");
     }
 
@@ -241,6 +245,93 @@ public final class RegressionTests {
 
         check(plainMove != null && optimizedMove != null && sameMove(plainMove, optimizedMove),
                 "Alpha-beta and the transposition table must preserve the shallow minimax choice.");
+    }
+
+    private static void testPuzzleBookPositionsAreValid() {
+        check(PuzzleBook.count() > 0, "The puzzle book must not be empty.");
+        Board board = new Board();
+
+        for (int index = 0; index < PuzzleBook.count(); index++) {
+            Puzzle puzzle = PuzzleBook.get(index);
+            check(puzzle.rows != null && puzzle.rows.length == GameRules.BOARD_SIZE,
+                    "Every puzzle must contain seven board rows.");
+
+            int foxes = 0;
+            int geese = 0;
+            for (int row = 0; row < GameRules.BOARD_SIZE; row++) {
+                check(puzzle.rows[row] != null && puzzle.rows[row].length() == GameRules.BOARD_SIZE,
+                        "Every puzzle row must contain seven cells.");
+                for (int col = 0; col < GameRules.BOARD_SIZE; col++) {
+                    char cell = puzzle.rows[row].charAt(col);
+                    boolean inside = board.isInside(row, col);
+                    check((cell == '#') == !inside,
+                            "Puzzle cells must match the cross-shaped board.");
+                    if (cell == 'F') {
+                        foxes++;
+                    } else if (cell == 'G') {
+                        geese++;
+                    } else {
+                        check(cell == '.' || cell == '#',
+                                "Puzzle cells may contain only '.', 'G', 'F', or '#'.");
+                    }
+                }
+            }
+
+            check(foxes == 1, "Every puzzle must contain exactly one fox.");
+            check(geese > 0, "Every puzzle must contain at least one goose.");
+            check(puzzle.movesLimit > 0, "Every puzzle must have a positive move limit.");
+            check(puzzle.level >= 0 && puzzle.level < PuzzleBook.LEVEL_NAMES.length,
+                    "Every puzzle must belong to a known difficulty level.");
+            check(puzzle.geeseHuman || puzzle.captureGoal > 0,
+                    "A fox puzzle must require at least one capture.");
+
+            GameState state = puzzle.createState();
+            check(state.isFoxPlaced(), "Every puzzle must create a position with a placed fox.");
+            check(state.getGeeseCount() == geese,
+                    "The puzzle's goose count must match its board layout.");
+            check(state.getCurrentPlayer() == (puzzle.geeseHuman
+                            ? GameRules.PLAYER_GEESE : GameRules.PLAYER_FOX),
+                    "The player assigned by the puzzle must move first.");
+
+            GameController controller = new GameController();
+            controller.newPuzzle(puzzle, 2);
+            check(controller.isPuzzle() && controller.isHumanTurn(),
+                    "Every puzzle must start with the human player's turn.");
+        }
+
+        for (int level = 0; level < PuzzleBook.LEVEL_NAMES.length; level++) {
+            int[] indices = PuzzleBook.indicesOf(level);
+            int previousMoves = 0;
+            for (int index : indices) {
+                Puzzle puzzle = PuzzleBook.get(index);
+                check(puzzle.level == level, "Puzzle lists must contain only their selected level.");
+                check(puzzle.movesLimit >= previousMoves,
+                        "Puzzles in each level must be sorted by their move limit.");
+                previousMoves = puzzle.movesLimit;
+            }
+        }
+    }
+
+    private static void testAiSearchStopsWhenInterrupted() {
+        GameState state = new GameState();
+        state.placeFox(2, 2);
+        long beforeHash = state.getHash();
+
+        Thread searchThread = new Thread(() -> new AiPlayer().chooseMove(state, 12));
+        searchThread.start();
+        try {
+            Thread.sleep(25);
+            searchThread.interrupt();
+            searchThread.join(3000);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("The test thread was interrupted unexpectedly.", ex);
+        }
+
+        check(!searchThread.isAlive(),
+                "The AI search must stop promptly after its worker is interrupted.");
+        check(state.getHash() == beforeHash && state.getMoveCount() == 0,
+                "An interrupted AI search must restore the original game position.");
     }
 
     private static boolean sameMove(Move first, Move second) {

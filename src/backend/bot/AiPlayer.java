@@ -221,6 +221,11 @@ public class AiPlayer {
             int value = search(state, depth - 1, alpha, beta);
             state.undoMove(move);
 
+            // После отмены поиска немедленно возвращаемся, не обходя остальные ветки.
+            if (Thread.currentThread().isInterrupted()) {
+                return Evaluator.evaluate(state);
+            }
+
             if (foxTurn) {
                 if (value > best) best = value;
                 if (value > alpha) alpha = value;
